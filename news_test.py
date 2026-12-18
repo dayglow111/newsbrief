@@ -2,36 +2,85 @@ import os
 import requests
 from datetime import datetime, timedelta, timezone
 
-API_KEY = os.getenv("NEWSAPI_KEY")
-
-def load_countres():
-    countries = []
+#API_KEY = os.getenv("NEWSAPI_KEY")
+URL = "https://newsapi.org/v2/top-headlines"
 
 
+def load_countries():
+    with open("config.txt", "r", encoding="utf-8") as file:
+        return [
+            line.strip().lower()
+            for line in file
+            if line.strip() and not line.strip().startswith("#")
+        ]
 
-url = "https://newsapi.org/v2/top-headlines"
 
-params = {
-    "countries": os.countries,
-    "pageSize": 100,
-    "sortBy": "publishedAt",
-    "apiKey": API_KEY
-}
+def filter_recent_articles(articles):
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(hours=48)
 
-response = requests.get(url, params=params, timeout=20)
+    recent_articles = []
 
-print("HTTP Status:", response.status_code)
+    for article in articles:
+        published = article.get("publishedAt")
 
-data = response.json()
+        if not published:
+            continue
 
-if data["status"] == "ok":
-    print("Total Results:", data["totalResults"])
+        published_time = datetime.fromisoformat(
+            published.replace("Z", "+00:00")
+        )
 
-    for article in data["articles"]:
-        print("-" * 50)
-        print("Title:", article["title"])
-        print("Source:", article["source"]["name"])
-        print("Published:", article["publishedAt"])
-        print("URL:", article["url"])
-else:
-    print(data)
+        if cutoff <= published_time <= now:
+            recent_articles.append(article)
+
+    return recent_articles
+
+
+def collect_news(country):
+
+    params = {
+        "country": country,
+        "pageSize": 100,
+        "apiKey": API_KEY
+    }
+
+    response = requests.get(URL, params=params, timeout=20)
+
+    print("\nHTTP Status:", response.status_code)
+
+    data = response.json()
+
+    if data.get("status") == "ok":
+
+        articles = data.get("articles", [])
+        recent_articles = filter_recent_articles(articles)
+
+        print("=" * 50)
+        print("Country:", country.upper())
+        print("Total Results:", data.get("totalResults"))
+        print("Retrieved:", len(articles))
+        print("Within 48 Hours:", len(recent_articles))
+        print("=" * 50)
+
+        for article in recent_articles:
+            print("-" * 50)
+            print("Title:", article.get("title"))
+            print("Source:", article.get("source", {}).get("name"))
+            print("Published:", article.get("publishedAt"))
+            print("URL:", article.get("url"))
+
+    else:
+        print("API Error:", data)
+
+
+def main():
+
+    countries = load_countries()
+
+    for country in countries:
+        collect_news(country)
+
+
+if __name__ == "__main__":
+    main()
